@@ -1,0 +1,88 @@
+{
+  "name": "Chat agent",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://jazz-detected-uncertainty-appointed.trycloudflare.com/chat",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Bridge-Token",
+              "value": "CiJqCEFDbRyCOPXXB09U9-N72nADlwQaqHUEGGK16iQ"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"message\": {{ JSON.stringify ($json.chatInput) }},\n  \"session_id\": \"{{ $json.sessionId }}\",\n  \"mode\": \"chromium\"\n}",
+        "options": {
+          "timeout": 1500000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -140,
+        -220
+      ],
+      "id": "ec7d7663-aedd-4a10-b5c1-5c337767bd78",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -320,
+        -220
+      ],
+      "id": "55d16fd6-3069-46fa-82c0-c8211344cd01",
+      "name": "When chat message received",
+      "webhookId": "a1ddbc78-f2e8-4a5b-a413-51cc79cd0e24"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "789ec8f1-028c-49c6-832e-e09bdb0e4d36",
+  "meta": {
+    "instanceId": "4531108f0c39ef04d094e3ddbe42342cf120e322f677b15f1eb4b0416ac83b12"
+  },
+  "id": "LAFCrLLtii799W3T",
+  "tags": [
+    {
+      "name": "automation"
+    },
+    {
+      "name": "misc"
+    }
+  ]
+}

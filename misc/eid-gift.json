@@ -1,0 +1,140 @@
+{
+  "name": "Eid Gift",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"Create a premium Eid Al Adha greeting card for a community celebration, designed and branded by 'Asim'. The card should feature elegant Islamic aesthetics with a glowing crescent moon, mosque silhouette, hanging lanterns, stars, subtle Islamic geometric patterns, and an artistic sheep symbol representing Qurbani. Use a luxurious color palette of emerald green, black, gold, and warm white lighting. The atmosphere should feel spiritual, festive, welcoming, and community-centered. Include elegant typography with the main text: 'Eid Al Adha Mubarak' and a smaller stylish signature at the bottom saying 'By Asim'. Design should look modern, cinematic, clean, highly detailed, visually balanced, and suitable for WhatsApp, Instagram, and community sharing. Ultra realistic lighting, luxury Islamic art style, 4K high resolution.\",\n  \"model\": \"nano2\",\n  \"aspect\": \"landscape\"\n}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "b13b2cc6-422a-4523-90b1-692995bbf13f",
+      "name": "Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -80,
+        32
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        32
+      ],
+      "id": "fa89936b-4abf-4d7c-bd68-fc405fc2a600",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.media[0].image.generatedImage.fifeUrl }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        32
+      ],
+      "id": "fd4de044-8684-4e60-9efd-a7a7f8f6bba9",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "userKey": "urocn6rvp1ocmj4zeza7hk2jcoomq1",
+        "message": "=Hey Asim Image Generated!",
+        "priority": 1,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.pushover",
+      "typeVersion": 1,
+      "position": [
+        528,
+        32
+      ],
+      "id": "5f887574-ac08-4c96-8086-6cfa93d66a60",
+      "name": "Push a message",
+      "credentials": {
+        "pushoverApi": {
+          "id": "LU3O7QNRG7oJBkri",
+          "name": "Mobile Notification"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Push a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "be75a914-efb3-429c-9868-b9cde05c24e4",
+  "meta": {
+    "instanceId": "5823ad6d54ceee45df34a9c52811994d54c3a37f2e4f28e1756e66d5d009b369"
+  },
+  "id": "17z6j38jHXFaV0DW",
+  "tags": [
+    {
+      "name": "automation"
+    },
+    {
+      "name": "misc"
+    }
+  ]
+}

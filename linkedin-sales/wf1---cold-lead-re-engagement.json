@@ -1,0 +1,394 @@
+{
+  "name": "WF1 - Cold Lead Re-engagement",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -496,
+        368
+      ],
+      "id": "c834bc1b-d380-426b-b845-d83828c3891e"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "getAll",
+        "returnAll": true,
+        "additionalFields": {}
+      },
+      "name": "Get CRM Contacts",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        -272,
+        368
+      ],
+      "id": "874aa07f-ce42-4e33-961d-8a80e72d09de",
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "RPTrSoQTOX1fPQMP",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = Date.now();\nreturn items.map(item => {\n  const last = new Date(item.json.hs_last_sales_activity_date || 0);\n  const daysSince = Math.floor((now - last.getTime()) / 86400000);\n  return { json: { ...item.json, daysSince } };\n}).filter(item => item.json.daysSince >= 30);"
+      },
+      "name": "Calculate Days Since Activity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        368
+      ],
+      "id": "82202dce-6e4d-4427-9c32-714355627b7a"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysSince }}",
+                    "rightValue": 30,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.daysSince }}",
+                    "rightValue": 60,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "30 days"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysSince }}",
+                    "rightValue": 60,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.daysSince }}",
+                    "rightValue": 90,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "60 days"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.daysSince }}",
+                    "rightValue": 90,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "90+ days"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Bucket by Inactivity",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        144,
+        352
+      ],
+      "id": "d5ae426c-7fd5-4a7f-8d03-2026eb69b9ea"
+    },
+    {
+      "parameters": {
+        "sendTo": "ameeradnan9924819@gmail.com1",
+        "subject": "=Still thinking about {{ $json.properties.company.value }}?",
+        "message": "=<p>Hi {{ $json.properties.firstname.value }},</p><p>Just checking in — we haven't connected in a while. Is there anything I can help move forward for you?</p><p>Happy to jump on a quick call whenever works for you.</p><p>Best,<br>Charles</p>",
+        "options": {}
+      },
+      "name": "Email - 30 Day",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        224
+      ],
+      "id": "b0567647-fe30-4d10-bd1d-9f43725f06a8",
+      "webhookId": "4f162e46-7ce1-48d2-8dca-9a4b43815552",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Ny6a29Xh53VJL0vL",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=A quick resource for {{ $json.firstname }}",
+        "message": "=<p>Hi {{ $json.firstname }},</p><p>I wanted to share something that might be relevant to what you're working on — [insert case study or resource link here].</p><p>Would love to reconnect and hear how things are going. Worth a 15-min call?</p><p>Best,<br>Charles</p>",
+        "options": {}
+      },
+      "name": "Email - 60 Day",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        368
+      ],
+      "id": "f0602aee-e177-4e65-b277-fd58709ad10d",
+      "webhookId": "fb5aaddb-b9ef-460a-aa06-2aca84fd4c73",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Ny6a29Xh53VJL0vL",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Should I close your file, {{ $json.firstname }}?",
+        "message": "=<p>Hi {{ $json.firstname }},</p><p>I've reached out a couple of times and haven't heard back — totally understand if the timing isn't right.</p><p>I'll go ahead and close your file for now, but please don't hesitate to reach out whenever you're ready. I'm always happy to help.</p><p>Best,<br>Charles</p>",
+        "options": {}
+      },
+      "name": "Email - 90 Day Breakup",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        384,
+        528
+      ],
+      "id": "b11b490b-3176-42ea-a43c-6b9b03d60813",
+      "webhookId": "7cd8db3e-429a-41c1-a788-07628a6e8858",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Ny6a29Xh53VJL0vL",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 7,
+        "unit": "days"
+      },
+      "name": "Wait 7 Days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        368
+      ],
+      "id": "9620014e-c565-49a4-a6ab-1ecf439ce5a7",
+      "webhookId": "a260a219-7b5a-42c0-a548-f68aa0e8ef98"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "email": "={{ $('Calculate Days Since Activity').item.json['identity-profiles'][0].identities[0].value }}",
+        "additionalFields": {
+          "leadStatus": "ATTEMPTED_TO_CONTACT"
+        },
+        "options": {}
+      },
+      "name": "Mark Unresponsive in CRM",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        832,
+        368
+      ],
+      "id": "8d894531-f63e-4595-9127-e43e4127ee03",
+      "credentials": {
+        "hubspotOAuth2Api": {
+          "id": "RPTrSoQTOX1fPQMP",
+          "name": "HubSpot OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0APX0QSB5L",
+          "mode": "list",
+          "cachedResultName": "mass-brass-team-channel-"
+        },
+        "text": "=No reply from {{ $('Calculate Days Since Activity').item.json.properties.firstname.value }} {{ $('Calculate Days Since Activity').item.json.properties.lastname.value }} after {{ $json.daysSince }} days. Marked unresponsive.\nhttps://app.hubspot.com/contacts/{{ $json.id }}",
+        "otherOptions": {}
+      },
+      "name": "Slack - No Reply Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        1056,
+        368
+      ],
+      "id": "2c83e2f5-6230-48af-af49-2bbe29539708",
+      "webhookId": "51e99ff4-2e87-4874-a59c-083df9d67a69",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "lJMh0tnWmAbUsdHo",
+          "name": "Slack OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get CRM Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get CRM Contacts": {
+      "main": [
+        [
+          {
+            "node": "Calculate Days Since Activity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Days Since Activity": {
+      "main": [
+        [
+          {
+            "node": "Bucket by Inactivity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bucket by Inactivity": {
+      "main": [
+        [
+          {
+            "node": "Email - 30 Day",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email - 60 Day",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email - 90 Day Breakup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email - 60 Day": {
+      "main": [
+        [
+          {
+            "node": "Wait 7 Days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 7 Days": {
+      "main": [
+        [
+          {
+            "node": "Mark Unresponsive in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Unresponsive in CRM": {
+      "main": [
+        [
+          {
+            "node": "Slack - No Reply Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e067af09-a60d-468e-9cbc-bb0090a30311",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "69be1a803c44e66f5d3c9d35c1e7f8c0f6012b5f11781a2816717337096c8681"
+  },
+  "id": "dzFLPpU9Be1xfhhU",
+  "tags": [
+    {
+      "name": "linkedin"
+    },
+    {
+      "name": "outreach"
+    },
+    {
+      "name": "sales"
+    }
+  ]
+}

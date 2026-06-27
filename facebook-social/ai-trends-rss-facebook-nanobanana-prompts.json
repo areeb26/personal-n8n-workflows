@@ -1,0 +1,396 @@
+{
+  "name": "AI Trends RSS → Facebook + Nanobanana Prompts",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "node-schedule",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.bensbites.com/feed"
+      },
+      "id": "node-rss-1",
+      "name": "RSS: Ben's Bites",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        220,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.therundown.ai/feed"
+      },
+      "id": "node-rss-2",
+      "name": "RSS: The Rundown AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.superhuman.ai/feed"
+      },
+      "id": "node-rss-3",
+      "name": "RSS: Superhuman AI",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        220,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "multiplex"
+      },
+      "id": "node-merge",
+      "name": "Merge All Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplicate by title and filter only recent items (last 6 hours)\nconst seen = new Set();\nconst sixHoursAgo = Date.now() - (6 * 60 * 60 * 1000);\n\nreturn items\n  .filter(item => {\n    const title = item.json.title || '';\n    const pubDate = new Date(item.json.pubDate || item.json.isoDate || Date.now()).getTime();\n    const isNew = pubDate >= sixHoursAgo;\n    const isDupe = seen.has(title);\n    seen.add(title);\n    return isNew && !isDupe && title.length > 0;\n  })\n  .map(item => ({\n    json: {\n      title: item.json.title,\n      link: item.json.link,\n      summary: (item.json.contentSnippet || item.json.content || '').substring(0, 500),\n      pubDate: item.json.pubDate || item.json.isoDate\n    }\n  }));"
+      },
+      "id": "node-dedup",
+      "name": "Deduplicate & Filter Recent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"max_tokens\": 600,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"You are an AI content curator. Analyze this RSS article and respond in JSON only (no markdown).\\n\\nTitle: {{ $json.title }}\\nSummary: {{ $json.summary }}\\n\\nRespond with this exact JSON format:\\n{\\n  \\\"relevant\\\": true/false,\\n  \\\"relevance_score\\\": 1-10,\\n  \\\"reason\\\": \\\"one sentence why\\\",\\n  \\\"facebook_caption\\\": \\\"Engaging 2-3 sentence Facebook post about this AI news. No hashtags. End with a question to boost comments.\\\",\\n  \\\"hook\\\": \\\"Under 8 words. Punchy opening line.\\\",\\n  \\\"nanobanana_prompt\\\": \\\"Detailed visual AI image generation prompt for Adobe Stock. Focus on: conceptual tech, no people, dramatic lighting, dark cinematic. 50-80 words.\\\"\\n}\\n\\nOnly mark relevant=true if the article is about: AI tools, prompt engineering, AI productivity, ChatGPT/Claude tips, AI automation, or AI for creators.\"\n    }\n  ]\n}"
+      },
+      "id": "node-claude-analyze",
+      "name": "Claude: Analyze & Generate Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "anthropic-creds",
+          "name": "Anthropic API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude's JSON response\nreturn items.map(item => {\n  try {\n    const content = item.json.content[0].text;\n    const parsed = JSON.parse(content.replace(/```json|```/g, '').trim());\n    return {\n      json: {\n        ...parsed,\n        original_title: item.json._inputData?.title || '',\n        original_link: item.json._inputData?.link || ''\n      }\n    };\n  } catch(e) {\n    return { json: { relevant: false, error: e.message } };\n  }\n});"
+      },
+      "id": "node-parse",
+      "name": "Parse Claude Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-relevant",
+              "leftValue": "={{ $json.relevant }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "condition-score",
+              "leftValue": "={{ $json.relevance_score }}",
+              "rightValue": 6,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-if",
+      "name": "Relevant & Score ≥ 6?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format the final Facebook post\nreturn items.map(item => ({\n  json: {\n    facebook_post: `${item.json.hook}\\n\\n${item.json.facebook_caption}\\n\\n🔗 Read more: ${item.json.original_link || ''}`,\n    nanobanana_prompt: item.json.nanobanana_prompt,\n    relevance_score: item.json.relevance_score,\n    hook: item.json.hook\n  }\n}));"
+      },
+      "id": "node-format",
+      "name": "Format Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v19.0/{{ $credentials.facebookPageId }}/feed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"message\": \"{{ $json.facebook_post }}\",\n  \"access_token\": \"{{ $credentials.facebookPageToken }}\"\n}"
+      },
+      "id": "node-facebook",
+      "name": "Post to Facebook Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-prompt",
+              "name": "nanobanana_prompt",
+              "value": "={{ $json.nanobanana_prompt }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-hook",
+              "name": "hook_used",
+              "value": "={{ $json.hook }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-score",
+              "name": "relevance_score",
+              "value": "={{ $json.relevance_score }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-ts",
+              "name": "generated_at",
+              "value": "={{ $now }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-nanobanana",
+      "name": "📸 Nanobanana Prompt Ready",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1760,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "RSS: Ben's Bites",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS: The Rundown AI",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS: Superhuman AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS: Ben's Bites": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS: The Rundown AI": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS: Superhuman AI": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Feeds": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Filter Recent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Filter Recent": {
+      "main": [
+        [
+          {
+            "node": "Claude: Analyze & Generate Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: Analyze & Generate Content": {
+      "main": [
+        [
+          {
+            "node": "Parse Claude Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Claude Response": {
+      "main": [
+        [
+          {
+            "node": "Relevant & Score ≥ 6?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relevant & Score ≥ 6?": {
+      "main": [
+        [
+          {
+            "node": "Format Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Format Post": {
+      "main": [
+        [
+          {
+            "node": "Post to Facebook Page",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "📸 Nanobanana Prompt Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [
+    {
+      "name": "content"
+    },
+    {
+      "name": "facebook"
+    },
+    {
+      "name": "social-media"
+    }
+  ]
+}

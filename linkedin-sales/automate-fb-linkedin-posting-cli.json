@@ -1,0 +1,536 @@
+{
+  "name": "Automate-FB & LinkedIn-Posting-CLI",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are the Lead Growth Strategist for \"Digilistan\".\nAnalyze this tech news story:\n\nHeadline: {{ $json.title }}\nSummary: {{ $json.contentSnippet }}\n\n**Goal:** Sell Digilistan services (AI Agents, MERN, WordPress) using this news.\n\n**CRITICAL FORMATTING RULES (Facebook API):**\n1. Do NOT use Markdown (no **bold** or ## headers). Facebook does not support them.\n2. Use **UPPERCASE** for headlines to make them stand out.\n3. Use **Double Line Breaks** between every section (leave empty white space).\n4. Use **Emojis** (✅, 🚀, 🔹) as bullet points.\n\n**Structure the Post Exactly Like This:**\n\n[HEADLINE IN ALL CAPS WITH EMOJI]\n\n[The Hook: 1 sentence engaging question or statement]\n\n[The Insight: 2 sentences explaining the news simply]\n\n👇 **Why It Matters:**\n🔹 [Bullet point 1: Business impact]\n🔹 [Bullet point 2: The risk or opportunity]\n\n🚀 **The Digilistan Solution:**\n[The Bridge: Explain how your MERN/WordPress/AI services solve this specific problem. Keep it punchy.]\n\n[Call to Action: Clear instruction to DM]\n\n[Hashtags]\n\n**Output:**\nStrictly valid JSON with exactly two fields:\n1. \"caption\": The formatted text string (ensure \\n newlines are preserved).\n2. \"image_keyword\": A specific, abstract noun for the image.",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        -1104,
+        -320
+      ],
+      "id": "aa30df9e-06bd-42af-973e-4f71c57d0ce5",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -1032,
+        -96
+      ],
+      "id": "ae8df3d9-1f1b-4410-8af3-1d3431d7abe4",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "RN5G69UR4a2NAGbe",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawText = $input.item.json.text;\n\n// 1. Extract the Caption (Grabs everything between \"caption\": \" AND \", \"image_keyword\")\nconst captionMatch = rawText.match(/\"caption\":\\s*\"([\\s\\S]*?)\",\\s*\"image_keyword\"/);\n\n// 2. Extract the Image Keyword (Grabs everything between \"image_keyword\": \" AND \"})\nconst keywordMatch = rawText.match(/\"image_keyword\":\\s*\"([\\s\\S]*?)\"/);\n\n// 3. Fallback Safety\nlet finalCaption = captionMatch ? captionMatch[1] : \"Here is the latest tech news from Digilistan!\";\nlet finalKeyword = keywordMatch ? keywordMatch[1] : \"Technology\";\n\n// 4. Clean up the extracted text (Fix the line breaks for the final post)\nfinalCaption = finalCaption.replace(/\\\\n/g, '\\n');\n\nreturn {\n  caption: finalCaption,\n  image_keyword: finalKeyword\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        -320
+      ],
+      "id": "d88b14ca-0fac-45b5-af80-20772d68312e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -1328,
+        -320
+      ],
+      "id": "f97af8fe-3620-47f4-94cf-4830e953f599",
+      "name": "Limit"
+    },
+    {
+      "parameters": {
+        "person": "yAoZj3FEhy",
+        "text": "={{ $('Code in JavaScript').item.json.caption }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        -528,
+        -320
+      ],
+      "id": "a37f2c75-804e-4545-9f20-5a2cea7807fb",
+      "name": "Create a post",
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "RuwICbMhihuWxTcG",
+          "name": "LinkedIn account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw",
+          "mode": "list",
+          "cachedResultName": "Digilistan_AI_Agent_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "LinkedIn Link": "=https://www.linkedin.com/feed/update/{{ $json.urn }}",
+            "FB Post ID": "={{ $('Publishing - FB').item.json.id }}"
+          },
+          "matchingColumns": [
+            "FB Post ID"
+          ],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "News Headline",
+              "displayName": "News Headline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI Caption",
+              "displayName": "AI Caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "FB Post ID",
+              "displayName": "FB Post ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "FB Link",
+              "displayName": "FB Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "LinkedIn Link",
+              "displayName": "LinkedIn Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -304,
+        -320
+      ],
+      "id": "021d5c21-bbce-4147-9ce5-220ad5f723c3",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rp69uCwGFhg4QO9B",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 4
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2224,
+        -608
+      ],
+      "id": "9d3c2520-28d7-4f2b-bfb9-2942d94d41ea",
+      "name": "400:AM - New York"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2224,
+        -176
+      ],
+      "id": "8317ae08-10bb-4c48-9333-180e421e6668",
+      "name": "09:00 AM (New York Time)"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2224,
+        160
+      ],
+      "id": "e59c85b9-2fb9-49a1-826c-5d0116d612e5",
+      "name": "15:00 (3:00 PM New York Time)"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1776,
+        -416
+      ],
+      "id": "df075bf9-422c-4f14-b08b-a62ed7160469",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        -2000,
+        -464
+      ],
+      "id": "ef554840-2595-42de-9207-09eafbf25eb4",
+      "name": "RSS Read1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "advanced": true,
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "title",
+              "field2": "News Headline"
+            }
+          ]
+        },
+        "joinMode": "keepNonMatches",
+        "outputDataFrom": "input1",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1552,
+        -320
+      ],
+      "id": "8fe568f8-301c-4ec9-8d7b-46a4e35a6c7c",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw",
+          "mode": "list",
+          "cachedResultName": "Digilistan_AI_Agent_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1Ww1J2VCw5epZRivSnsHuTaKUDg4SO_GWgONNEadEtLw/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1776,
+        -224
+      ],
+      "id": "58c8e40d-ae6a-4d29-a449-80224e2fd999",
+      "name": "Get row(s) in sheet",
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rp69uCwGFhg4QO9B",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Create a post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a post": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "400:AM - New York": {
+      "main": [
+        [
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09:00 AM (New York Time)": {
+      "main": [
+        [
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "15:00 (3:00 PM New York Time)": {
+      "main": [
+        [
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "ab6d9670-4f7b-4e0c-ab78-cdc9596342f0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c4b94cdb6be5b135551d700e07f7bb4f5812df62bb01b522ec923502b7c0eebb"
+  },
+  "id": "2jFGIRposK29Cvrj",
+  "tags": [
+    {
+      "name": "linkedin"
+    },
+    {
+      "name": "outreach"
+    },
+    {
+      "name": "sales"
+    }
+  ]
+}

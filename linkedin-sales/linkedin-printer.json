@@ -1,0 +1,1289 @@
+{
+  "name": "LinkedIn Printer",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "964fa172-7f4c-4403-be39-f82c9787383c",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "name": "Every 2 Hours (Initiate Sequence)",
+      "position": [
+        -704,
+        128
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "resource": "extraction",
+        "sessionMode": "new",
+        "url": "https://www.linkedin.com/feed/",
+        "prompt": "Search LinkedIn posts for any containing the keywords 'inefficient', 'manual process', 'wasting time', or 'need automation'. For each matching post, extract: poster's full name, job title, company name, post content, profile URL, post engagement metrics (likes, comments), posting frequency, company LinkedIn page URL, and indicate whether the job title is CEO, COO, or CTO, and company size (if available in profile). Only include posts by users with C-suite titles at companies sized 50–5000 employees.",
+        "additionalFields": {
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "job_title": {
+                "type": "string"
+              },
+              "company": {
+                "type": "string"
+              },
+              "post_content": {
+                "type": "string"
+              },
+              "profile_url": {
+                "type": "string"
+              },
+              "engagement": {
+                "type": "object"
+              },
+              "posting_frequency": {
+                "type": "string"
+              },
+              "company_linkedin": {
+                "type": "string"
+              },
+              "is_c_suite": {
+                "type": "boolean"
+              },
+              "company_size": {
+                "type": "string"
+              }
+            }
+          },
+          "parseJsonOutput": true,
+          "interactionMode": "accurate",
+          "paginationMode": "infinite-scroll"
+        }
+      },
+      "id": "96696e23-e509-4ee7-834b-4538098decf2",
+      "type": "n8n-nodes-base.airtop",
+      "name": "Scrape LinkedIn C-Suite Pain Posts",
+      "position": [
+        -384,
+        384
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "airtopApi": {
+          "id": "6UfzY7zGr6H5dWzo",
+          "name": "Airtop account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json['is_c_suite'] }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "e62dfc43-e214-4dda-a4c1-ecf621816c73",
+      "type": "n8n-nodes-base.filter",
+      "name": "Filter: Keep Only C-Suite Matches",
+      "position": [
+        -112,
+        128
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "companyName",
+              "value": "={{ $json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "profileUrl",
+              "value": "={{ $json.profile_url }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "postContent",
+              "value": "={{ $json.post_content }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "posterName",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "jobTitle",
+              "value": "={{ $json.job_title }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1703389d-1a0a-4cc4-8c31-8874bbfe5e44",
+      "type": "n8n-nodes-base.set",
+      "name": "Prep Data for Enrichment",
+      "position": [
+        96,
+        336
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "domain": "={{ $json.companyName }}.com",
+        "additionalFields": {
+          "companyName": "={{ $json.companyName }}"
+        }
+      },
+      "id": "eddacdef-d545-4a47-90f7-3b1472219cfd",
+      "type": "n8n-nodes-base.clearbit",
+      "name": "Clearbit: Company Details",
+      "position": [
+        336,
+        432
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "clearbitApi": {
+          "id": "ITTm9NZNtQL1sYGS",
+          "name": "Clearbit account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "domain": "={{ $json.domain || $json.companyName + '.com' }}",
+        "limit": 5,
+        "filters": {
+          "seniority": [
+            "executive"
+          ],
+          "department": [
+            "executive",
+            "management"
+          ]
+        }
+      },
+      "id": "cf42c4e4-4685-47aa-bc12-5dbc7adbf5a1",
+      "type": "n8n-nodes-base.hunter",
+      "name": "Hunter: Emails & Tech Stack",
+      "position": [
+        800,
+        -64
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "hunterApi": {
+          "id": "G7c5I8mM1BHmfB5b",
+          "name": "Hunter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/v1/mixed_people/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.APOLLO_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "q_org_names",
+              "value": "={{ $json.companyName }}"
+            },
+            {
+              "name": "title_keywords",
+              "value": "executive,CEO,COO,CTO"
+            },
+            {
+              "name": "enrich_person",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5473553c-aa29-4953-8cf6-bb80a77ce2bd",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "Apollo: Funding & Intent",
+      "position": [
+        656,
+        80
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "url": "https://api.zoominf.com/company/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "companyName",
+              "value": "={{ $json.companyName }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "{{ $env.ZOOMINFO_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d42ef838-680c-493b-9b62-85225b908b47",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "ZoomInfo: Competitors & News",
+      "position": [
+        672,
+        288
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1abcDEFghijklmnOPQ2R-sTUV3WX456yz/edit"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "SuccessStories"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Industry",
+              "lookupValue": "={{ $json.industry }}"
+            }
+          ]
+        },
+        "combineFilters": "OR",
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          }
+        }
+      },
+      "id": "d5b10bc2-c8f8-4599-9485-7021fec7ce37",
+      "type": "n8n-nodes-base.googleSheets",
+      "name": "Lookup Relevant Case Studies",
+      "position": [
+        512,
+        352
+      ],
+      "typeVersion": 4.6,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "u3VrnG9OQHvXE2rN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "roi1",
+              "name": "roiEstimate",
+              "value": "={{ ($json.company_size === '201-500') ? '3.1x' : '2.2x' }}",
+              "type": "string"
+            },
+            {
+              "id": "roi2",
+              "name": "caseStudyLink",
+              "value": "={{ $json['Link'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e3e28c66-dd77-447b-8739-4278eaeb967b",
+      "type": "n8n-nodes-base.set",
+      "name": "Calculate ROI / Format Case Study",
+      "position": [
+        960,
+        112
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "model": "sonar-pro",
+        "messages": {
+          "message": [
+            {
+              "content": "You are an expert B2B SaaS automation AI. Always return structured JSON according to this schema: {\n pain_points: array of 3 pain points strings,\n urgency_score: 1-10 integer,\n budget_signals: array of key detected signals,\n authority_detected: boolean,\n timeline_hint: string,\n suggested_n8n_solution: string\n}",
+              "role": "system"
+            },
+            {
+              "content": "Lead Background:\nLinkedIn Post: {{ $json.postContent }}\nCompany Data: {{ $json.company_enrichment }}\nEmail/Funding/Intent: {{ $json.enrichment_docs }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {},
+        "requestOptions": {}
+      },
+      "id": "938ff417-9dc6-40a4-9f65-f3ca67ae710e",
+      "type": "n8n-nodes-base.perplexity",
+      "name": "AI: Identify Top Pain & Score",
+      "position": [
+        1184,
+        224
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "perplexityApi": {
+          "id": "gzKUYss25vIdMeow",
+          "name": "Perplexity account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "script1",
+              "name": "videoScript1",
+              "value": "=Hey {{ $json.posterName }}, I saw your post about '{{ $json.pain_points[0] }}'. Here’s how {{ $json.companyName }} can save {{ $json.time_saved || 'over 5 hours' }} per week (based on our {{ $json.caseStudyLink }}).",
+              "type": "string"
+            },
+            {
+              "id": "script2",
+              "name": "videoScript2",
+              "value": "=Hi {{ $json.posterName }}, industry leaders like you in {{ $json.industry }} are automating '{{ $json.pain_points[0] }}'. Based on {{ $json.caseStudyLink }}, your ROI could be {{ $json.roiEstimate }}.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d96316b7-e4d7-4fe2-a7eb-caafe3c1ac6a",
+      "type": "n8n-nodes-base.set",
+      "name": "Prepare Video Scripts (HeyGen)",
+      "position": [
+        1840,
+        320
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.heygen.com/v1/video/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.HEYGEN_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "script",
+              "value": "={{ $json.videoScript1 }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $json.posterName }}"
+            },
+            {
+              "name": "max_length",
+              "value": "60"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e9f9c131-cda0-4fb6-94ad-ba5ef9b21ad4",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "HeyGen: Generate Video 1",
+      "position": [
+        2224,
+        448
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.heygen.com/v1/video/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.HEYGEN_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "script",
+              "value": "={{ $json.videoScript2 }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $json.posterName }}"
+            },
+            {
+              "name": "max_length",
+              "value": "60"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "88408b62-0248-4c91-945d-b74a189bdf50",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "HeyGen: Generate Video 2",
+      "position": [
+        1984,
+        448
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "toEmail",
+              "value": "={{ $json.email || $json.hunter_email || $json.hunter_email_0 }}",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "fromEmail",
+              "value": "outreach@yourdomain.com",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "subject",
+              "value": "=Unlock Automation ROI for {{ $json.companyName }} (as seen in your LinkedIn post)",
+              "type": "string"
+            },
+            {
+              "id": "e4",
+              "name": "html",
+              "value": "=Hi {{ $json.posterName }},<br><br>I loved your post about <b>{{ $json.pain_points[0] }}</b> as a C-Suite leader at {{ $json.companyName }}. <br> Here’s a quick custom video outlining how you can reclaim hours/week: <a href=\"{{ $json.video_link_1 }}\">Watch Video</a><br>Case Study: <a href=\"{{ $json.caseStudyLink }}\">Success Story</a><br><br>Happy to connect and send a quick ROI calculation.<br><br>Best,<br>n8n Expert Outreach Team",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ff603b26-a6e4-4f52-958f-d0a4d1e70185",
+      "type": "n8n-nodes-base.set",
+      "name": "Prep Email Outreach Fields",
+      "position": [
+        -976,
+        720
+      ],
+      "typeVersion": 3.4
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.fromEmail }}",
+        "toEmail": "={{ $json.toEmail }}",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "eb952bdf-9e6b-445f-925c-52b96fa5c393",
+      "type": "n8n-nodes-base.emailSend",
+      "name": "SendGrid: Send Personalized Email",
+      "position": [
+        -368,
+        720
+      ],
+      "typeVersion": 2.1,
+      "webhookId": "896904e3-07ac-447a-b27a-f5bf436e7eae",
+      "credentials": {
+        "smtp": {
+          "id": "W98TzuPyycwZIQTn",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.linkedin.com/messaging/conversations",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.LINKEDIN_COOKIE_OR_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "recipients",
+              "value": "={{ $json.profileUrl }}"
+            },
+            {
+              "name": "message",
+              "value": "=Hi {{ $json.posterName }}, loved your post on '{{ $json.pain_points[0] }}' at {{ $json.companyName }}. Would love to connect & swap quick automation wins—see this custom video: {{ $json.video_link_1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "662f0810-903d-460b-b470-2f7c92b59ceb",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "LinkedIn: Send Connection + Video",
+      "position": [
+        -368,
+        960
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.sendgrid.com/v3/mail/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.SENDGRID_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "personalizations",
+              "value": "={{ [{ to: [{ email: $json.toEmail }] }] }}"
+            },
+            {
+              "name": "from",
+              "value": "={{ { email: 'outreach@yourdomain.com' } }}"
+            },
+            {
+              "name": "subject",
+              "value": "={{ $json.subject }}"
+            },
+            {
+              "name": "content",
+              "value": "={{ [{ type: 'text/html', value: $json.html }] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ad2322b0-566f-4e1a-8753-b828152ab066",
+      "type": "n8n-nodes-base.httpRequest",
+      "name": "SendGrid: (Track Opens, Variants)",
+      "position": [
+        -144,
+        848
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.urgency_score }}",
+                    "rightValue": 8,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.urgency_score }}",
+                    "rightValue": 6,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.urgency_score }}",
+                    "rightValue": 6,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cold"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      },
+      "id": "b68427f9-0138-47ec-8467-eeda1d7fbcf7",
+      "type": "n8n-nodes-base.switch",
+      "name": "Switch: Lead Routing by Score",
+      "position": [
+        64,
+        832
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appML5Uk7AaI3KcRS",
+          "mode": "list",
+          "cachedResultName": "Tweet Performance Tracker",
+          "cachedResultUrl": "https://airtable.com/appML5Uk7AaI3KcRS"
+        },
+        "table": {
+          "mode": "name",
+          "value": "Interactions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $json.posterName }}",
+            "Company": "={{ $json.companyName }}",
+            "Status": "={{ $json.status || 'Messaged' }}",
+            "VideoLink": "={{ $json.video_link_1 }}",
+            "Score": "={{ $json.urgency_score }}",
+            "Interaction": "={{ $json.interactionType || 'Email' }}",
+            "Stage": "={{ $json.lead_stage || 'Hot' }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "7e86fd90-4701-49e2-a41c-4b9507797a58",
+      "type": "n8n-nodes-base.airtable",
+      "name": "Log Interaction in Airtable",
+      "position": [
+        624,
+        752
+      ],
+      "typeVersion": 2.1,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "K4gvRCfR7JWXPL1K",
+          "name": "N8N - Agent-n - Main Integration"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "email": "={{ $json.toEmail }}",
+        "additionalFields": {
+          "companyName": "={{ $json.companyName }}",
+          "firstName": "={{ $json.posterName }}",
+          "jobTitle": "={{ $json.jobTitle }}",
+          "leadStatus": "={{ $json.lead_stage || 'Hot' }}"
+        },
+        "options": {
+          "resolveData": true
+        }
+      },
+      "id": "0b96f992-bb04-4f11-96ae-49fdd130c6af",
+      "type": "n8n-nodes-base.hubspot",
+      "name": "Log/Update Lead in HubSpot",
+      "position": [
+        624,
+        1024
+      ],
+      "typeVersion": 2.1,
+      "credentials": {
+        "hubspotApi": {
+          "id": "a32iCW7MJHSKkeZv",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "Airtop Scraper leverages advanced pagination and extraction to surface only C-suite, pain-related posts and engagement patterns. The logic includes multi-keyword and seniority/title/size filters, and outputs enhanced context for AI analysis.",
+        "height": 368,
+        "color": 5
+      },
+      "id": "1a894ccc-975e-4487-81d1-8b895f87fbe9",
+      "type": "n8n-nodes-base.stickyNote",
+      "name": "C-SUITE SCRAPING STRATEGY",
+      "position": [
+        -464,
+        192
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Based on the lead data provided, create 3 different personalization variants for outreach:\n\n**Lead Data:**\n- Name: {{ $json.posterName }}\n- Company: {{ $json.companyName }}\n- Job Title: {{ $json.jobTitle }}\n- LinkedIn Post: {{ $json.postContent }}\n- Pain Points: {{ $json.pain_points }}\n- Urgency Score: {{ $json.urgency_score }}\n- Company Data: {{ $json.company_enrichment }}\n- Case Study: {{ $json.caseStudyLink }}\n- ROI Estimate: {{ $json.roiEstimate }}\n\n**Task:** Generate 3 personalization variants:\n1. **Use Case Focus**: Reference their specific pain point and relevant case study\n2. **Industry Trend**: Connect their challenge to broader industry automation trends\n3. **ROI Focus**: Lead with quantified time/cost savings and measurable benefits\n\nFor each variant, create:\n- Email subject line\n- Email opening paragraph\n- LinkedIn message\n- Video script hook (30 seconds max)\n\nReturn as structured JSON with variant1, variant2, variant3 objects.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an expert B2B outreach strategist specializing in C-suite automation sales. Create highly personalized, compelling messaging that resonates with executives facing operational inefficiencies. Focus on credibility, urgency, and quantifiable value propositions.",
+          "maxIterations": 5,
+          "returnIntermediateSteps": false
+        }
+      },
+      "name": "🤖 AI Personalization Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        1456,
+        288
+      ],
+      "id": "73baac3a-b57f-45c7-843f-005764d1cdcc",
+      "typeVersion": 2.1
+    },
+    {
+      "parameters": {
+        "content": "## 🚀 C-Suite Automation Outreach System\n\n### **Setup Requirements:**\n\n**API Keys Needed:**\n- LinkedIn/Airtop credentials\n- Clearbit API key\n- Hunter.io API key\n- Apollo.io API key\n- ZoomInfo API key\n- HeyGen API key\n- SendGrid API key\n- Calendly API key\n- Airtable/HubSpot credentials\n\n**Configuration Steps:**\n1. **LinkedIn Scraper**: Configure search keywords and C-suite filters\n2. **Data Enrichment**: Set up API connections for company intelligence\n3. **AI Analysis**: Configure Claude/GPT models for pain point scoring\n4. **Video Generation**: Set up HeyGen templates and avatars\n5. **CRM Integration**: Connect Airtable/HubSpot for lead tracking\n6. **Compliance**: Ensure GDPR compliance for EU prospects\n\n**Expected Results:**\n- 50-100 qualified C-suite leads per day\n- 15-25% email open rates\n- 5-8% video engagement rates\n- 2-5% meeting booking conversion",
+        "height": 664,
+        "width": 520
+      },
+      "name": "📋 Workflow Setup Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1024,
+        -64
+      ],
+      "id": "30299573-2471-4f33-a448-d19d346a9b69",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🔍 Advanced LinkedIn Targeting\n\n**Search Strategy:**\n- **Pain Keywords**: 'inefficient', 'manual process', 'wasting time', 'need automation'\n- **Title Filters**: CEO, COO, CTO, VP Operations\n- **Company Size**: 50-5000 employees (sweet spot for n8n)\n- **Engagement Metrics**: Track likes, comments, posting frequency\n\n**Quality Indicators:**\n✅ Recent posts about operational challenges\n✅ Active engagement on LinkedIn\n✅ Company growth signals\n✅ Technology stack compatibility\n\n**Filtering Logic:**\n- Remove consultants/agencies\n- Focus on B2B companies\n- Prioritize SaaS/tech-forward industries\n- Exclude competitors",
+        "height": 832,
+        "width": 720,
+        "color": 2
+      },
+      "name": "🎯 LinkedIn Scraping Strategy",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -480,
+        -240
+      ],
+      "id": "fb438357-50d4-457d-928c-ead22f95d07b",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 📊 Multi-Source Intelligence Gathering\n\n**Clearbit**: Company fundamentals\n- Industry, size, revenue range\n- Technology stack detection\n- Funding and growth metrics\n\n**Hunter.io**: Email discovery\n- Validated executive emails\n- Deliverability scoring\n- Contact confidence levels\n\n**Apollo.io**: Intent signals\n- Recent funding rounds\n- Hiring trends (automation roles)\n- Technology adoption patterns\n\n**ZoomInfo**: Competitive intelligence\n- Recent company news\n- Competitor analysis\n- Market positioning\n\n**Success Stories Database**: Relevant case studies matched by industry and company size",
+        "height": 832,
+        "width": 832,
+        "color": 3
+      },
+      "name": "💰 Data Enrichment Pipeline",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        256,
+        -240
+      ],
+      "id": "07f4ef23-d824-4f0d-a1f8-c1f3250a754d",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🎯 Intelligent Lead Qualification\n\n**Scoring Criteria (1-10):**\n- **Pain Severity**: Urgency of expressed problems\n- **Budget Authority**: C-suite decision-making power\n- **Timeline Indicators**: \"ASAP\", \"urgent\", \"this quarter\"\n- **Company Readiness**: Tech stack, team size, growth\n\n**AI Analysis Output:**\n- Top 3 pain points identified\n- Urgency score (1-10)\n- Budget signals detected\n- Authority level confirmed\n- Suggested n8n solutions\n\n**Lead Routing:**\n- **Hot (8-10)**: Immediate premium sequence\n- **Warm (6-7)**: Value-add nurture sequence\n- **Cold (<6)**: Educational content sequence",
+        "height": 832,
+        "width": 660,
+        "color": 4
+      },
+      "name": "🤖 AI-Powered Lead Scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1104,
+        -240
+      ],
+      "id": "4c5fd987-0875-469a-8376-e700d9b921ec",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🎥 AI Agent Multi-Variant Generation\n\n**Personalization Variants:**\n\n**1. Use Case Focus**\n- Reference specific LinkedIn post\n- Match with relevant case study\n- Show similar company success\n\n**2. Industry Trend**\n- Position as industry leader\n- Reference market automation trends\n- Competitive advantage angle\n\n**3. ROI Focus**\n- Lead with time/cost savings\n- Quantified productivity gains\n- Bottom-line impact emphasis\n\n**HeyGen Integration:**\n- 60-second max video length\n- Dynamic name/company insertion\n- Professional avatar selection\n- Branded template consistency",
+        "height": 832,
+        "width": 608,
+        "color": 5
+      },
+      "name": "🎬 Video Personalization Engine",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1776,
+        -240
+      ],
+      "id": "791c9b4d-da63-4601-aeaa-2f85034a7681",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🎵 Omnichannel Outreach Symphony\n\n**Sequence Timeline:**\n- **Day 1**: LinkedIn connection request\n- **Day 2**: Personalized email with video\n- **Day 4**: LinkedIn message (if connected)\n- **Day 7**: Value-add follow-up email\n- **Day 10**: Case study + ROI calculator\n- **Day 14**: Break-up or re-engagement\n\n**Channel Strategy:**\n✉️ **Email**: Professional, video-embedded\n🔗 **LinkedIn**: Personal, conversational\n📹 **Video**: High-impact, personalized\n📊 **Content**: Case studies, ROI tools\n\n**Engagement Tracking:**\n- Email opens/clicks\n- Video view completion\n- LinkedIn profile visits\n- Response sentiment analysis",
+        "height": 512,
+        "width": 850,
+        "color": 6
+      },
+      "name": "📧 Multi-Channel Orchestration",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -832,
+        640
+      ],
+      "id": "cdc65bec-7f50-44df-ae80-4bc0be3f20d5",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 📊 Performance Intelligence Dashboard\n\n**Key Metrics Tracked:**\n- Lead source quality scores\n- Channel performance (email vs LinkedIn)\n- Variant testing results (A/B/C)\n- Time-to-response analytics\n- Conversion funnel analysis\n\n**CRM Integration:**\n- **Airtable**: Interaction logging\n- **HubSpot**: Lead lifecycle tracking\n- **Calendly**: Meeting attribution\n\n**Optimization Signals:**\n- Best-performing message variants\n- Optimal outreach timing\n- Industry-specific response patterns\n- Video engagement heatmaps\n\n**Automated Reports:**\n- Weekly performance summaries\n- ROI calculations per channel\n- Lead quality trend analysis",
+        "height": 608,
+        "width": 706,
+        "color": 7
+      },
+      "name": "📈 Analytics & Optimization Hub",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        208,
+        640
+      ],
+      "id": "9c2f5abc-c336-4a1d-b969-6b43afdcf852",
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        416
+      ],
+      "id": "c559cf24-3098-4bbd-8dc8-123bc9ea8093",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "srSg7y6z8CLIxyxo",
+          "name": "OpenRouter - X Bot Brain Picker"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 2 Hours (Initiate Sequence)": {
+      "main": [
+        [
+          {
+            "node": "Scrape LinkedIn C-Suite Pain Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape LinkedIn C-Suite Pain Posts": {
+      "main": [
+        [
+          {
+            "node": "Filter: Keep Only C-Suite Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter: Keep Only C-Suite Matches": {
+      "main": [
+        [
+          {
+            "node": "Prep Data for Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Data for Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Clearbit: Company Details",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Hunter: Emails & Tech Stack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apollo: Funding & Intent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ZoomInfo: Competitors & News",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lookup Relevant Case Studies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clearbit: Company Details": {
+      "main": [
+        [
+          {
+            "node": "Calculate ROI / Format Case Study",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hunter: Emails & Tech Stack": {
+      "main": [
+        [
+          {
+            "node": "Calculate ROI / Format Case Study",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo: Funding & Intent": {
+      "main": [
+        [
+          {
+            "node": "Calculate ROI / Format Case Study",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZoomInfo: Competitors & News": {
+      "main": [
+        [
+          {
+            "node": "Calculate ROI / Format Case Study",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Relevant Case Studies": {
+      "main": [
+        [
+          {
+            "node": "Calculate ROI / Format Case Study",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate ROI / Format Case Study": {
+      "main": [
+        [
+          {
+            "node": "AI: Identify Top Pain & Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Video Scripts (HeyGen)": {
+      "main": [
+        [
+          {
+            "node": "HeyGen: Generate Video 1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HeyGen: Generate Video 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HeyGen: Generate Video 1": {
+      "main": [
+        [
+          {
+            "node": "Prep Email Outreach Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HeyGen: Generate Video 2": {
+      "main": [
+        [
+          {
+            "node": "Prep Email Outreach Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Email Outreach Fields": {
+      "main": [
+        [
+          {
+            "node": "SendGrid: Send Personalized Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "LinkedIn: Send Connection + Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendGrid: Send Personalized Email": {
+      "main": [
+        [
+          {
+            "node": "SendGrid: (Track Opens, Variants)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn: Send Connection + Video": {
+      "main": [
+        [
+          {
+            "node": "SendGrid: (Track Opens, Variants)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendGrid: (Track Opens, Variants)": {
+      "main": [
+        [
+          {
+            "node": "Switch: Lead Routing by Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch: Lead Routing by Score": {
+      "main": [
+        [
+          {
+            "node": "Log Interaction in Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Interaction in Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Interaction in Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Interaction in Airtable": {
+      "main": [
+        [
+          {
+            "node": "Log/Update Lead in HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log/Update Lead in HubSpot": {
+      "main": [
+        []
+      ]
+    },
+    "AI: Identify Top Pain & Score": {
+      "main": [
+        [
+          {
+            "node": "🤖 AI Personalization Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 AI Personalization Agent": {
+      "main": [
+        [
+          {
+            "node": "Prepare Video Scripts (HeyGen)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "🤖 AI Personalization Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5d0c0976-7804-4e67-aab3-8fbc22c1fff4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c0fb75cf7fe95e3dad8680101bdc45549409c0f747d9491461d65b61bd6537e9"
+  },
+  "id": "soBX66HGt5FBFTRw",
+  "tags": [
+    {
+      "name": "linkedin"
+    },
+    {
+      "name": "outreach"
+    },
+    {
+      "name": "sales"
+    }
+  ]
+}

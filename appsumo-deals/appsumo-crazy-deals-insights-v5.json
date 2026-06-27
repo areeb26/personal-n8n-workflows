@@ -1,0 +1,271 @@
+{
+  "name": "AppSumo Crazy Deals Insights v5",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3
+            }
+          ]
+        }
+      },
+      "id": "node1",
+      "name": "Every 3 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://appsumo.com/browse/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "headers": {
+            "parameters": [
+              {
+                "name": "User-Agent",
+                "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+              },
+              {
+                "name": "Accept",
+                "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-cache"
+              }
+            ]
+          }
+        }
+      },
+      "id": "node2",
+      "name": "Scrape AppSumo Browse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = $input.first().json.data;\nconst match = html.match(/<script id=\"__NEXT_DATA__\" type=\"application\\/json\">([\\s\\S]*?)<\\/script>/);\nif (!match) throw new Error('__NEXT_DATA__ not found');\nconst pageData = JSON.parse(match[1]);\nconst pageProps = pageData?.props?.pageProps;\nif (!pageProps) throw new Error('pageProps not found');\nconst fallbackData = pageProps.fallbackData || {};\nlet products = [];\nfor (const key of Object.keys(fallbackData)) {\n  const val = fallbackData[key];\n  if (Array.isArray(val?.results) && val.results.length) {\n    products = val.results;\n    break;\n  }\n  if (Array.isArray(val?.pages)) {\n    for (const page of val.pages) {\n      if (Array.isArray(page?.results) && page.results.length) {\n        products = page.results;\n        break;\n      }\n    }\n  }\n  if (products.length) break;\n}\nif (!products.length) {\n  throw new Error('No products found. fallbackData keys: ' + Object.keys(fallbackData).join(' | '));\n}\nreturn products.slice(0, 15).map(p => ({\n  json: {\n    name: p.public_name || p.name || 'Unknown',\n    slug: p.slug || '',\n    url: 'https://appsumo.com/products/' + (p.slug || ''),\n    price: p.current_price ?? p.lowest_price ?? p.price ?? null,\n    original_price: p.regular_price ?? p.original_price ?? null,\n    discount_pct: (p.regular_price && p.current_price) ? Math.round((1 - p.current_price / p.regular_price) * 100) : null,\n    tagline: p.tagline || p.short_description || '',\n    category: p.categories?.[0]?.display_name || p.categories?.[0]?.name || p.category?.name || '',\n    rating: p.rating ?? null,\n    reviews_count: p.num_ratings ?? p.reviews_count ?? p.num_reviews ?? null,\n    is_lifetime: (p.tagline || '').toLowerCase().includes('lifetime') || (p.plan_type || '').toLowerCase().includes('lifetime'),\n    fetched_at: new Date().toISOString()\n  }\n}));"
+      },
+      "id": "node3",
+      "name": "Parse Deals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(item => item.json.name !== 'Unknown' && (item.json.price !== null || item.json.tagline));"
+      },
+      "id": "node4",
+      "name": "Filter Valid Deals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "node5",
+      "name": "One Deal at a Time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"max_tokens\": 400,\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"Analyze this AppSumo deal.\\n\\nName: {{ $json.name }}\\nTagline: {{ $json.tagline }}\\nPrice: ${{ $json.price }} (was ${{ $json.original_price }})\\nDiscount: {{ $json.discount_pct }}%\\nCategory: {{ $json.category }}\\nLifetime: {{ $json.is_lifetime }}\\nRating: {{ $json.rating }} from {{ $json.reviews_count }} reviews\\n\\nReturn ONLY a JSON object with: crazy_score (1-10), verdict (one of: Must Buy / Good Deal / Meh / Skip), one_liner (max 15 words), why_crazy (1-2 sentences), best_for (max 8 words). No markdown.\"\n  }]\n}",
+        "options": {}
+      },
+      "id": "node6",
+      "name": "Claude Analyze Deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const deal = $('One Deal at a Time').first().json;\nconst raw = $input.first().json?.content?.[0]?.text || '{}';\nlet insight;\ntry {\n  insight = JSON.parse(raw.replace(/```json|```/g, '').trim());\n} catch(e) {\n  insight = { crazy_score: 0, verdict: 'Parse Error', one_liner: 'Could not analyze.', why_crazy: '', best_for: '' };\n}\nreturn [{ json: {\n  name: deal.name,\n  url: deal.url,\n  price: deal.price,\n  original_price: deal.original_price,\n  discount_pct: deal.discount_pct,\n  is_lifetime: deal.is_lifetime ? 'YES' : 'NO',\n  category: deal.category,\n  rating: deal.rating,\n  reviews_count: deal.reviews_count,\n  tagline: deal.tagline,\n  crazy_score: insight.crazy_score,\n  verdict: insight.verdict,\n  one_liner: insight.one_liner,\n  why_crazy: insight.why_crazy,\n  best_for: insight.best_for,\n  fetched_at: deal.fetched_at\n}}];"
+      },
+      "id": "node7",
+      "name": "Merge Deal and Insight",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "value": "YOUR_GOOGLE_SHEET_ID_HERE",
+          "__rl": true,
+          "mode": "id"
+        },
+        "sheetName": {
+          "value": "AppSumo Deals",
+          "__rl": true,
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "name"
+          ]
+        },
+        "options": {}
+      },
+      "id": "node8",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        1540,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every 3 Hours": {
+      "main": [
+        [
+          {
+            "node": "Scrape AppSumo Browse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape AppSumo Browse": {
+      "main": [
+        [
+          {
+            "node": "Parse Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Deals": {
+      "main": [
+        [
+          {
+            "node": "Filter Valid Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Valid Deals": {
+      "main": [
+        [
+          {
+            "node": "One Deal at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Deal at a Time": {
+      "main": [
+        [
+          {
+            "node": "Claude Analyze Deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Analyze Deal": {
+      "main": [
+        [
+          {
+            "node": "Merge Deal and Insight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Deal and Insight": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "appsumo"
+    },
+    {
+      "name": "deals"
+    },
+    {
+      "name": "google-sheets"
+    }
+  ]
+}
